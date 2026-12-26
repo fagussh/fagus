@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>모공 뽁뽁 피부관리실</title>
+<meta name="claude:search" content="손가락으로 하는 피부관리 게임. 스팀으로 모공을 열고, 고리 압출기로 피지를 짜고, 티슈와 토너로 정리한 뒤 시트팩을 붙였다 떼면 관리 전후와 별점이 나온다. 효과음과 배경음악이 있고 순한맛, 매운맛을 고른다. 살구색 피부와 산딸기색 화면. Skincare spa, blackhead extraction, pore popping ASMR game.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&family=Gowun+Dodum&display=swap">
+<style>
+:root{color-scheme:light;--berry:#7d1839;--deep:#560d25;--milk:#fff7f3;--pink:#f5b3b4;--aqua:#8fe0ea}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--deep);color:var(--milk);font:16px/1.45 "Gowun Dodum","Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow:hidden}
+#app{height:100%;max-width:560px;margin:auto;display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:var(--berry);user-select:none;-webkit-user-select:none}
+header{display:flex;align-items:center;gap:8px;padding:8px 16px}
+ol{flex:1;display:flex;gap:4px;margin:0;padding:0;list-style:none;font-size:13px;text-align:center}
+li{flex:1;padding-top:6px;border-top:4px solid #a8446a;color:#f0bccb;white-space:nowrap}
+li.on{border-color:var(--aqua);color:#fff}
+li.ok{border-color:var(--milk)}
+button{font:17px/1.2 Jua,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;min-height:44px;border:0;border-radius:14px;padding:10px 16px;background:#a02a53;color:#fff;cursor:pointer;touch-action:manipulation}
+button:focus-visible,canvas:focus-visible{outline:3px solid var(--aqua);outline-offset:-3px}
+header button{font-size:14px;padding:4px 9px;border-radius:10px}
+header button[aria-pressed=false]{background:none;color:#f0bccb;text-decoration:line-through;box-shadow:inset 0 0 0 2px #a8446a}
+main{position:relative;background:var(--pink);overflow:hidden}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:pointer}
+#title{position:absolute;inset:0 0 auto;padding:clamp(14px,4vh,36px) 16px 0;text-align:center;color:var(--deep);pointer-events:none}
+h1{font:400 clamp(34px,10vw,48px)/1.05 Jua,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;margin:0}
+#title p{margin:8px 0 0}
+footer{padding:12px 16px max(14px,env(safe-area-inset-bottom));display:grid;gap:10px}
+#tip{margin:0;min-height:1.45em;text-align:center;font-size:17px}
+.row{display:flex;gap:10px;align-items:center}
+.row>button{flex:1}
+.pick button{background:none;box-shadow:inset 0 0 0 2px #c4668a}
+.pick button[aria-pressed=true]{background:var(--milk);color:var(--deep);box-shadow:none}
+.bar{flex:1;height:14px;border-radius:7px;background:var(--deep);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--aqua);border-radius:7px}
+#next{flex:0 0 auto;min-width:130px}
+.go{background:var(--aqua);color:#123b42}
+button:disabled{background:#93305a;color:#e2a5b9;cursor:default}
+#score{display:grid;gap:6px}
+#score div{display:grid;grid-template-columns:6.5em minmax(0,1fr) 3em;gap:10px;align-items:center}
+#score b{text-align:right;font:400 17px Jua,sans-serif}
+#stars{height:44px;display:block;margin:auto}
+[hidden]{display:none!important}
+@media(max-height:620px){footer{gap:6px;padding-top:8px}#stars{height:32px}}
+@media(max-height:700px){h1{font-size:30px}h1 br{display:none}#title{padding-top:12px}#title p{margin-top:2px}}
+</style>
+</head>
+<body>
+<div id="app">
+<header>
+  <ol id="steps" aria-label="진행 단계"><li>스팀</li><li>압출</li><li>정리</li><li>시트팩</li><li>결과</li></ol>
+  <button id="sfx" aria-pressed="true">효과음</button>
+  <button id="bgm" aria-pressed="true">음악</button>
+</header>
+<main>
+  <canvas id="cv" tabindex="0" aria-label="게임 화면. 손가락이나 마우스로 끌어 조작합니다. 키보드는 화살표로 움직이고 스페이스로 누릅니다."></canvas>
+  <div id="title"><h1>모공 뽁뽁 <br>피부관리실</h1><p>제작 김선혜</p></div>
+</main>
+<footer>
+  <div id="score" hidden></div>
+  <p id="tip" aria-live="polite"></p>
+  <div class="row pick" id="level"><button id="mild">순한맛</button><button id="spicy">매운맛</button></div>
+  <div class="row pick" id="tools" hidden><button id="tissue">티슈</button><button id="toner">토너</button></div>
+  <div class="row"><div class="bar" id="bar"><i></i></div><button id="next" class="go">관리 시작</button></div>
+</footer>
+</div>
+<script>
+{
+const $=i=>document.getElementById(i), cv=$('cv'), g=cv.getContext('2d'), T=Math.PI*2;
+const rnd=(a,b)=>a+Math.random()*(b-a), cl=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const store={get(k,d){try{return localStorage.getItem('skincare.'+k)??d}catch{return d}},set(k,v){try{localStorage.setItem('skincare.'+k,v)}catch{}}};
+
+/* ---------- 소리: 음원 파일 없이 Web Audio로 합성 ---------- */
+const snd={sfx:store.get('sfx','1')==='1',bgm:store.get('bgm','1')==='1',ac:null,loops:{}};
+function audio(){
+  if(snd.ac){if(snd.ac.state!=='running'&&!document.hidden)snd.ac.resume().catch(()=>{});return}
+  const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+  const ac=snd.ac=new AC(), lim=ac.createDynamicsCompressor();lim.connect(ac.destination);
+  snd.fx=ac.createGain();snd.mu=ac.createGain();snd.fx.connect(lim);snd.mu.connect(lim);
+  snd.fx.gain.value=snd.sfx?1:0;snd.mu.gain.value=snd.bgm?.5:0;
+  const b=snd.noise=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate),d=b.getChannelData(0);
+  for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+  // 누르고 있는 동안 이어지는 소리
+  const noiseLoop=(type,f,q)=>{const s=ac.createBufferSource(),fl=ac.createBiquadFilter(),a=ac.createGain();s.buffer=b;s.loop=true;fl.type=type;fl.frequency.value=f;fl.Q.value=q;a.gain.value=0;s.connect(fl).connect(a).connect(snd.fx);s.start();return{a,f:fl.frequency}};
+  snd.loops.steam=noiseLoop('highpass',2600,.4);
+  snd.loops.wipe=noiseLoop('bandpass',1500,.9);
+  snd.loops.peel=noiseLoop('bandpass',2300,3);
+  const q=snd.loops.squish=noiseLoop('lowpass',620,9);
+  const lfo=ac.createOscillator(),lg=ac.createGain();lfo.type='sawtooth';lfo.frequency.value=11;lg.gain.value=260;lfo.connect(lg).connect(q.f);lfo.start();
+  const o=ac.createOscillator(),oa=ac.createGain();o.type='triangle';o.frequency.value=700;oa.gain.value=0;o.connect(oa).connect(snd.fx);o.start();
+  snd.loops.squeak={a:oa,f:o.frequency};
+  snd.beat=0;snd.at=ac.currentTime+.15;setInterval(music,120);
+  if(ac.state!=='running')ac.resume().catch(()=>{});
+}
+const loop=(n,v,f)=>{const l=snd.loops[n];if(!l)return;const t=snd.ac.currentTime;l.a.gain.setTargetAtTime(v,t,.05);if(f)l.f.setTargetAtTime(f,t,.04)};
+function tone(f0,f1,len,vol,type='sine',wait=0,out=snd.fx){
+  if(!snd.ac)return;const t=snd.ac.currentTime+wait,o=snd.ac.createOscillator(),a=snd.ac.createGain();
+  o.type=type;o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(f1,t+len);
+  a.gain.setValueAtTime(.0001,t);a.gain.exponentialRampToValueAtTime(vol,t+.008);a.gain.exponentialRampToValueAtTime(.0001,t+len);
+  o.connect(a).connect(out);o.start(t);o.stop(t+len+.02);
+}
+function hiss(type,f,len,vol,wait=0){
+  if(!snd.ac)return;const t=snd.ac.currentTime+wait,s=snd.ac.createBufferSource(),fl=snd.ac.createBiquadFilter(),a=snd.ac.createGain();
+  s.buffer=snd.noise;fl.type=type;fl.frequency.value=f;a.gain.setValueAtTime(vol,t);a.gain.exponentialRampToValueAtTime(.0001,t+len);
+  s.connect(fl).connect(a).connect(snd.fx);s.start(t,Math.random());s.stop(t+len);
+}
+const fx={
+  pop(){const k=rnd(.85,1.2);tone(260*k,1150*k,.09,.5);hiss('bandpass',1800,.05,.3)},
+  tick(){tone(620,820,.06,.2)},
+  wipe(){hiss('bandpass',1300,.13,.4)},
+  tap(){tone(230,110,.1,.45);hiss('highpass',3000,.07,.16,.015);tone(1300,1900,.05,.07,'sine',.03)},
+  slap(){hiss('lowpass',2600,.13,.9);tone(180,60,.16,.7);hiss('highpass',2500,.25,.12,.05)},
+  blip(){tone(420,1500,.08,.3)},
+  suck(){tone(240,900,.22,.3,'triangle');tone(500,1700,.09,.5,'sine',.21);hiss('bandpass',2400,.12,.4,.2)},
+  done(){[784,988,1175].forEach((f,i)=>tone(f,f*1.001,.4,.2,'sine',i*.08))},
+  shine(){[1047,1319,1568,2093,2637,3136].forEach((f,i)=>{tone(f,f*1.001,.9,.17,'sine',i*.09);tone(f*2,f*2.002,.5,.05,'sine',i*.09)})}
+};
+const chords=[[262,330,392,494],[220,262,330,392],[175,220,262,330],[196,247,294,392]],tune=[659,0,784,0,587,659,0,523,659,0,523,440,0,392,440,0,523,0,440,523,0,587,659,0,587,0,494,392,0,494,587,0];
+function music(){
+  const ac=snd.ac;if(!ac||ac.state!=='running')return;
+  if(snd.at<ac.currentTime)snd.at=ac.currentTime+.05;
+  while(snd.at<ac.currentTime+.4){
+    const w=snd.at-ac.currentTime,n=snd.beat%32,c=chords[n>>3];
+    if(n%8===0){c.forEach(f=>tone(f/1,f*1.001,2.9,.05,'triangle',w,snd.mu));tone(c[0]/2,c[0]/2+.1,2.5,.17,'sine',w,snd.mu)}
+    else if(n%2)tone(c[(n>>1)%4]*2,c[(n>>1)%4]*2.002,.6,.03,'sine',w,snd.mu);
+    if(tune[n])tone(tune[n],tune[n]*1.001,.95,.085,'sine',w,snd.mu);
+    snd.beat++;snd.at+=.36;
+  }
+}
+
+/* ---------- 상태 ---------- */
+let S; // JSON으로 저장 가능한 값만 담는다
+const ZONES=[[195,238],[125,325],[195,318],[265,325]];
+const BUB=[[150,222],[195,212],[241,224],[116,330],[146,352],[274,330],[244,352],[168,412],[222,412]];
+function fresh(level){
+  const hot=level==='spicy',n=hot?16:12,pores=[];
+  for(let t=0;pores.length<n&&t<4000;t++){
+    const x=rnd(48,342),y=rnd(110,490);
+    if(pores.every(p=>Math.hypot(p.x-x,p.y-y)>(t<2500?74:60)))pores.push({x,y,len:hot?rnd(75,155):rnd(38,72),w:hot?rnd(5.5,9):rnd(4,5.5),a:-T/4+rnd(-1.1,1.1),c:rnd(-.03,.03),d:hot?rnd(.05,.09):rnd(.03,.06),f:rnd(.05,.09),h:rnd(0,T),out:0,done:false,wiped:false,red:hot?.18:.08});
+  }
+  return{step:0,level,warm:[0,0,0,0],pores,tool:'tissue',stain:0,wet:[],red0:0,mask:{phase:'place',x:26,y:-165,peel:0},bub:BUB.map(b=>({x:b[0],y:b[1],r:rnd(12,17),q:1})),cut:195,res:null};
+}
+const avg=a=>a.reduce((x,y)=>x+y,0)/(a.length||1), redNow=()=>avg(S.pores.map(p=>p.red));
+function progress(){
+  if(S.step===1)return avg(S.warm);
+  if(S.step===2)return avg(S.pores.map(p=>p.done?1:p.out/p.len));
+  if(S.step===3){const m=S.pores.filter(p=>p.out>0);return .5*(m.length?avg(m.map(p=>p.wiped?1:0)):1)+.5*(S.red0>.02?cl(1-redNow()/S.red0):1)}
+  if(S.step===4){const m=S.mask;return m.phase==='place'?0:m.phase==='rub'?avg(S.bub.map(b=>1-b.q)):m.phase==='peel'?m.peel:1}
+  return 0;
+}
+const setText=(e,t)=>{if(e.textContent!==t)e.textContent=t};
+const TIP={0:'순한맛은 뽀얗게, 매운맛은 진하게 나와요',1:'얼굴 위를 누른 채 움직여 스팀을 쐬어 주세요',2:'모공에 고리를 대고 꾹 눌러 굴리세요',5:'손잡이를 끌어 전후를 비교해 보세요'};
+let rang=-1;
+function ui(){
+  const s=S.step,p=progress(),full=p>.985;
+  $('title').hidden=s!==0;$('level').hidden=s!==0;$('tools').hidden=s!==3;$('bar').hidden=s===0||s===5;$('score').hidden=s!==5;
+  [...$('steps').children].forEach((e,i)=>{e.className=i+1===s?'on':i+1<s?'ok':'';if(i+1===s)e.setAttribute('aria-current','step');else e.removeAttribute('aria-current')});
+  for(const k of['mild','spicy'])$(k).setAttribute('aria-pressed',S.level===k);
+  for(const k of['tissue','toner'])$(k).setAttribute('aria-pressed',S.tool===k);
+  for(const k of['sfx','bgm'])$(k).setAttribute('aria-pressed',snd[k]);
+  $('bar').firstChild.style.width=p*100+'%';
+  const m=S.mask.phase;
+  let tip=TIP[s];
+  if(s===1&&full)tip='모공이 활짝 열렸어요';
+  if(s===2&&full)tip='속이 다 시원하네요';
+  if(s===3)tip=full?'붉은기까지 말끔해요':S.tool==='tissue'?'티슈로 문질러 피지를 닦아 주세요':'붉은 곳을 톡톡 두드려 주세요';
+  if(s===4)tip=m==='place'?'시트팩을 끌어다 얼굴에 맞춰 놓으세요':m==='rub'?(full?'빈틈없이 붙었어요':'볼록한 기포를 문질러 펴 주세요'):m==='peel'?'턱에서 위로 쓸어 올려 팩을 떼세요':'촉촉하게 흡수됐어요';
+  setText($('tip'),tip);
+  setText($('next'),s===0?'관리 시작':s===5?'다시 하기':s===4?(m==='done'?'결과 보기':'팩 떼기'):'다음 단계');
+  const ready=s===0||s===5||(s===4?(m==='done'||m==='rub'&&p>=.6):p>=.6);
+  $('next').disabled=!ready;$('next').style.flex=s===0||s===5?'1':'';
+  const id=s*10+(s===4?['place','rub','peel','done'].indexOf(m):0);
+  if(full&&rang!==id&&s>0&&s<5&&m!=='peel'){rang=id;fx.done()}
+}
+function next(){
+  audio();fx.tick();P.down=false;
+  if(S.step===4&&S.mask.phase==='rub'){S.mask.phase='peel';return}
+  if(S.step===5){S=fresh(S.level);rang=-1;return}
+  S.step++;
+  if(S.step===3){S.red0=redNow();if(!S.pores.some(p=>p.out>0))S.tool='toner'}
+  if(S.step===5)finish();
+}
+function finish(){
+  const r=S.res={clean:avg(S.pores.map(p=>p.done?1:p.out/p.len)),calm:cl(1-redNow()),stick:avg(S.bub.map(b=>1-b.q))};
+  const m=(r.clean+r.calm+r.stick)/3;r.stars=m>=.93?3:m>=.78?2:1;
+  score();setTimeout(fx.shine,150);burst(195,300,26,'spark');
+}
+function score(){
+  const r=S.res,star='M22 3l5.6 12 13.1 1.6-9.7 9 2.6 13L22 32.200l-11.600 6.400 2.600-13-9.700-9L16.400 15z';
+  $('score').innerHTML=`<svg id="stars" viewBox="0 0 144 44" role="img" aria-label="별 3개 중 ${r.stars}개">${[0,1,2].map(i=>`<path transform="translate(${i*50})" d="${star}" fill="${i<r.stars?'#ffd84d':'#560d25'}"/>`).join('')}</svg>`+
+  [['모공 청소',r.clean],['붉은기 진정',r.calm],['팩 밀착',r.stick]].map(([n,v])=>`<div><span>${n}</span><span class="bar"><i style="width:${v*100}%"></i></span><b>${Math.round(v*100)}%</b></div>`).join('');
+}
+
+/* ---------- 화면 크기 ---------- */
+const V={w:390,h:560,k:1,x:0,y:0,d:1};let skinTex;
+function resize(){
+  const r=cv.getBoundingClientRect();if(!r.width||!r.height)return;
+  V.d=Math.min(devicePixelRatio||1,2.5);cv.width=r.width*V.d;cv.height=r.height*V.d;
+  V.k=Math.min(r.width/390,r.height/560);V.x=(r.width-390*V.k)/2;V.y=(r.height-560*V.k)/2;V.w=r.width;V.h=r.height;
+  makeSkin();
+}
+function makeSkin(){ // 피부 결은 한 번만 그려 두고 재사용
+  skinTex=document.createElement('canvas');skinTex.width=cv.width;skinTex.height=cv.height;const c=skinTex.getContext('2d');
+  c.setTransform(V.k*V.d,0,0,V.k*V.d,V.x*V.d,V.y*V.d);
+  const x0=-V.x/V.k,y0=-V.y/V.k,w=V.w/V.k,h=V.h/V.k;
+  let l=c.createLinearGradient(x0,y0,x0+w,y0+h);l.addColorStop(0,'#fbdfc3');l.addColorStop(.55,'#f3c6a2');l.addColorStop(1,'#dfa17e');c.fillStyle=l;c.fillRect(x0,y0,w,h);
+  let s=7;const r=()=>(s=(s*16807)%2147483647)/2147483647;
+  c.lineWidth=.8;
+  for(let i=0;i<420;i++){const x=x0+r()*w,y=y0+r()*h,a=r()*T,n=6+r()*12;c.strokeStyle=i%2?'rgba(170,95,65,.09)':'rgba(255,255,255,.16)';c.beginPath();c.moveTo(x,y);c.quadraticCurveTo(x+Math.cos(a)*n,y+Math.sin(a)*n,x+Math.cos(a+.9)*n*1.7,y+Math.sin(a+.9)*n*1.7);c.stroke()}
+  for(let i=0;i<260;i++){c.fillStyle='rgba(125,65,45,.2)';c.beginPath();c.arc(x0+r()*w,y0+r()*h,.6+r()*.7,0,T);c.fill()}
+  for(const[x,y,a,b]of[[352,200,10,7],[28,436,7,6]]){c.fillStyle='#8e5038';c.beginPath();c.ellipse(x,y,a,b,.5,0,T);c.fill();c.fillStyle='rgba(255,220,190,.25)';c.beginPath();c.ellipse(x-2,y-2,a*.45,b*.3,.5,0,T);c.fill()}
+}
+new ResizeObserver(resize).observe(cv);
+
+/* ---------- 입자 ---------- */
+let parts=[];
+const puff=document.createElement('canvas');puff.width=puff.height=64;{const c=puff.getContext('2d'),r=c.createRadialGradient(32,32,2,32,32,32);r.addColorStop(0,'rgba(255,255,255,.8)');r.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=r;c.fillRect(0,0,64,64)}
+function add(o){if(parts.length<160)parts.push({vx:0,vy:0,t:0,life:.6,r:3,...o})}
+function burst(x,y,n,kind){for(let i=0;i<(calm?n/3:n);i++){const a=rnd(0,T),v=rnd(30,kind==='spark'?220:110);add({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:rnd(.35,kind==='spark'?1.4:.6),r:rnd(1.5,kind==='spark'?7:3.5),kind})}}
+function drawParts(dt){
+  parts=parts.filter(p=>(p.t+=dt)<p.life);
+  for(const p of parts){
+    p.x+=p.vx*dt;p.y+=p.vy*dt;const q=1-p.t/p.life;
+    if(p.kind==='steam'){g.globalAlpha=q*.5;const r=p.r*(1.8-q);g.drawImage(puff,p.x-r,p.y-r,r*2,r*2)}
+    else if(p.kind==='spark'){g.globalAlpha=q;spark(p.x,p.y,p.r)}
+    else{p.vy+=260*dt;g.globalAlpha=q;g.fillStyle='#b9eef4';g.beginPath();g.arc(p.x,p.y,p.r,0,T);g.fill()}
+  }g.globalAlpha=1;
+}
+function spark(x,y,r){g.fillStyle='#fff';g.beginPath();g.moveTo(x,y-r);g.quadraticCurveTo(x,y,x+r,y);g.quadraticCurveTo(x,y,x,y+r);g.quadraticCurveTo(x,y,x-r,y);g.quadraticCurveTo(x,y,x,y-r);g.fill()}
+
+/* ---------- 얼굴 ---------- */
+const HEAD=new Path2D('M195 158C272 158 310 214 305 288C300 368 250 436 195 436C140 436 90 368 85 288C80 214 118 158 195 158Z');
+const SHEET=new Path2D('M195 190C262 190 297 226 294 290C290 362 246 429 195 429C144 429 100 362 96 290C93 226 128 190 195 190Z M116 288C126 266 164 266 174 288C164 306 126 306 116 288Z M216 288C226 266 264 266 274 288C264 306 226 306 216 288Z M160 380C174 364 216 364 230 380C216 402 174 402 160 380Z');
+const DOTS=[[195,318],[186,326],[205,325],[179,336],[211,336],[195,334],[190,306],[201,304],[130,326],[142,338],[118,336],[262,327],[248,338],[274,334],[172,240],[216,236],[194,246],[152,250],[238,250],[136,350],[256,350],[188,412],[204,410],[108,316],[284,314],[166,342]];
+const path=(d,f,s,w)=>{const p=typeof d==='string'?new Path2D(d):d;if(f){g.fillStyle=f;g.fill(p)}if(s){g.strokeStyle=s;g.lineWidth=w;g.lineCap='round';g.stroke(p)}};
+function glowSpot(x,y,r,col,a){const q=g.createRadialGradient(x,y,0,x,y,r);q.addColorStop(0,`rgba(${col},${a})`);q.addColorStop(1,`rgba(${col},0)`);g.fillStyle=q;g.beginPath();g.arc(x,y,r,0,T);g.fill()}
+function room(){
+  const x=-V.x/V.k,y=-V.y/V.k,w=V.w/V.k,h=V.h/V.k;
+  g.fillStyle='#f5b3b4';g.fillRect(x,y,w,h);
+  g.strokeStyle='#f9c8c6';g.lineWidth=3;g.beginPath();
+  for(let i=Math.floor(x/65)*65;i<x+w;i+=65){g.moveTo(i,y);g.lineTo(i,y+h)}for(let i=Math.floor(y/65)*65;i<y+h;i+=65){g.moveTo(x,i);g.lineTo(x+w,i)}g.stroke();
+  // 선반과 화장품
+  g.fillStyle='#b84a62';g.fillRect(x,310,48-x,9);g.fillRect(342,310,x+w-342,9);
+  path('M8 310V262q0-7 7-7h12q7 0 7 7v48z','#8fe0ea');path('M15 255v-13h12v13z','#fff7f3');path('M8 278h26v16H8z','#fff7f3');path('M12 262v46','','#c9f5f8',3);
+  path('M352 310v-26q0-5 5-5h22q5 0 5 5v26z','#fff7f3');path('M350 279v-11h36v11z','#7d1839');path('M358 290v14','','#f5b3b4',3);
+}
+function face(o){
+  // 가운과 목
+  path('M40 600C44 512 104 484 154 470L236 470C286 484 346 512 350 600Z','#fff7f3');path('M350 600C346 512 286 484 236 470L222 600Z','#ecd3d0');
+  path('M155 410V474C168 506 222 506 235 474V410Z','#e9ac88');path('M155 432C178 456 214 456 235 430V446C212 470 178 470 155 450Z','#cf8565');
+  path('M154 470C162 512 186 540 196 556L176 600H110Z','#ffffff');path('M236 470C228 512 206 540 196 556L216 600H282Z','#e3c3c1');
+  path('M88 280C68 268 62 296 72 316C78 330 90 332 94 322Z','#efb38e');path('M302 280C322 268 328 296 318 316C312 330 300 332 296 322Z','#d7936f');
+  path(HEAD,'#f9d0ad');
+  g.save();g.clip(HEAD);
+  path('M250 150C292 250 288 372 208 440H330V150Z','#efbb95');
+  const rd=cl(o.red+o.warm*.45);glowSpot(127,328,58,'233,70,70',.12+rd*.5);glowSpot(264,328,58,'225,60,66',.12+rd*.5);glowSpot(195,322,36,'230,70,70',rd*.45);
+  path('M84 232C120 212 270 212 306 232V150H84Z','rgba(150,70,60,.28)');
+  g.restore();
+  // 터번 수건
+  path('M80 236C62 120 130 72 196 74C262 72 328 120 310 236C274 204 116 204 80 236Z','#fff7f3');
+  path('M310 236C328 120 262 72 210 74C270 104 282 160 270 212Z','#e6cbca');
+  path('M92 200C110 140 150 112 186 104M112 208C130 164 158 140 190 132','','#ecd6d3',4);
+  path('M168 112C150 74 176 44 206 52C240 54 246 92 226 118C208 128 184 126 168 112Z','#fff7f3');path('M226 118C246 92 240 54 206 52C222 72 220 100 204 124Z','#e6cbca');path('M182 104C176 84 186 70 200 66','','#ecd6d3',4);
+  for(let i=0;i<Math.round(o.dots*DOTS.length);i++){const[x,y]=DOTS[i];g.fillStyle='rgba(214,84,70,.3)';g.beginPath();g.arc(x,y,5,0,T);g.fill();g.fillStyle='#5b3027';g.beginPath();g.arc(x,y,1.9,0,T);g.fill()}
+  path('M124 258C136 247 154 247 166 254','','#6b3a2c',6);path('M224 254C236 247 254 247 266 258','','#6b3a2c',6);
+  if(o.shut){path('M124 288C134 300 156 300 166 288M224 288C234 300 256 300 266 288','','#4a2018',4.500);path('M128 293l-6 5M162 293l6 5M228 293l-6 5M262 293l6 5','','#4a2018',3)}
+  else for(const x of[145,245]){
+    path(`M${x-22} 290C${x-14} 270 ${x+14} 270 ${x+22} 290C${x+12} 303 ${x-12} 303 ${x-22} 290Z`,'#fff');
+    g.fillStyle='#5a2a1e';g.beginPath();g.arc(x+o.look,287,11,0,T);g.fill();g.fillStyle='#1d0a08';g.beginPath();g.arc(x+o.look,287,6,0,T);g.fill();g.fillStyle='#fff';g.beginPath();g.arc(x+o.look-4,283,3.4,0,T);g.fill();
+    path(`M${x-23} 290C${x-14} 269 ${x+14} 269 ${x+23} 290`,'','#4a2018',4.500);
+  }
+  path('M182 338C188 346 202 346 208 338','','#c9775a',4);path('M190 300C188 314 184 322 181 330','','rgba(201,119,90,.4)',3);
+  if(o.sad)path('M176 386C186 377 204 377 214 386','','#b23a4c',6);
+  else{path('M168 376C180 384 210 384 222 376C216 402 174 402 168 376Z','#c43a55');path('M182 392C190 387 202 387 208 392C201 398 189 398 182 392Z','#f58b95')}
+  if(o.glow>0){g.globalAlpha=o.glow;path('M108 300C108 318 114 336 122 346','','rgba(255,255,255,.75)',7);path('M194 296V322','','rgba(255,255,255,.6)',6);path('M160 232C174 224 196 222 212 226','','rgba(255,255,255,.65)',7);spark(286,346,13);spark(104,364,9);spark(232,232,8);g.globalAlpha=1}
+}
+const faceState=()=>({dots:1,red:.35,warm:0,glow:0,look:0,shut:false,sad:true});
+const nowFace=()=>({...faceState(),dots:S.step>2?1-avg(S.pores.map(p=>p.done?1:p.out/p.len)):1,red:S.step>2?redNow():.35,sad:false});
+function sheet(shade){path0(SHEET,shade?'#dce9ec':'rgba(253,255,255,.95)');g.strokeStyle='#b9d5da';g.lineWidth=2;g.stroke(SHEET);if(!shade){path('M178 340C186 350 204 350 212 340M112 236l18 8M278 236l-18 8M112 370l18-10M278 370l-18-10','','#c3dde1',2.500);path('M110 300C112 330 120 350 132 366','','#fff',6)}}
+const path0=(p,f)=>{g.fillStyle=f;g.fill(p,'evenodd')};
+
+/* ---------- 피지 ---------- */
+function worm(p){ // 끝(머리)이 먼저 나오고, 안쪽 몸통이 모공에서 밀려 나온다
+  if(p.out<2||p.wiped)return;
+  const mild=S.level==='mild',L=p.out,n=Math.max(4,Math.round(L/3)),ds=L/n,A=[],B=[],C=[];
+  let x=p.x,y=p.y,a=p.a;if(p.done){x+=Math.cos(a)*7;y+=Math.sin(a)*7+3}
+  for(let i=0;i<=n;i++){
+    const s=L-i*ds;
+    let w=p.w*Math.min(1,.45+s/14);if(p.done)w*=Math.min(1,.4+(p.len-s)/16);
+    const nx=-Math.sin(a)*w,ny=Math.cos(a)*w;A.push([x+nx,y+ny]);B.push([x-nx,y-ny]);C.push([x,y,w]);
+    x+=Math.cos(a)*ds;y+=Math.sin(a)*ds;a+=(p.c+p.d*Math.sin(s*p.f+p.h))*ds;
+  }
+  const body=new Path2D(),pts=A.concat(B.reverse());pts.forEach((q,i)=>i?body.lineTo(q[0],q[1]):body.moveTo(q[0],q[1]));body.closePath();
+  g.lineJoin='round';
+  g.save();g.translate(4,6);g.fillStyle='rgba(120,55,35,.25)';g.strokeStyle='rgba(120,55,35,.25)';g.fill(body);g.restore();
+  g.strokeStyle=mild?'#dcae9c':'#a98a52';g.lineWidth=4;g.stroke(body);g.fillStyle=mild?'#fff0e4':'#efdfae';g.fill(body);
+  g.strokeStyle=mild?'rgba(255,255,255,.95)':'rgba(255,250,222,.85)';g.lineWidth=p.w*.5;g.lineCap='round';g.beginPath();C.forEach(([a,b,w],i)=>i?g.lineTo(a-w*.3,b-w*.35):g.moveTo(a-w*.3,b-w*.35));g.stroke();
+  const h=C[n],e=C[n-1];g.fillStyle=mild?'#c98f7c':'#5d4226';g.beginPath();g.ellipse(h[0],h[1],p.w*.75,p.w*.6,Math.atan2(h[1]-e[1],h[0]-e[0]),0,T);g.fill();
+}
+function pore(p){
+  if(p.red>.02)glowSpot(p.x,p.y,16+p.red*24,'222,58,48',cl(p.red*.85));
+  const r=p.done?4.200:S.level==='mild'?3:3.800;
+  g.fillStyle='rgba(255,236,216,.6)';g.beginPath();g.ellipse(p.x-1,p.y-1.500,r+2.600,r+1.800,0,0,T);g.fill();
+  g.fillStyle=p.done?'#a34c3b':S.level==='mild'?'#86503f':'#3a211a';g.beginPath();g.ellipse(p.x,p.y,r,r*.85,0,0,T);g.fill();
+}
+const pulse=t=>calm?.5:.5+.5*Math.sin(t*4);
+function hint(x,y,r,t){g.strokeStyle=`rgba(255,255,255,${.55+.4*pulse(t)})`;g.lineWidth=4;g.beginPath();g.arc(x,y,r+pulse(t)*5,0,T);g.stroke()}
+
+/* ---------- 입력 ---------- */
+const P={x:195,y:330,down:false,v:0,seen:false};let last=[195,330],keys={};
+const at=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left-V.x)/V.k,(e.clientY-r.top-V.y)/V.k]};
+function press(){
+  P.down=true;audio();
+  if(S.step===2){const c=S.pores.filter(p=>!p.done).map(p=>[Math.hypot(p.x-P.x,p.y-P.y),p]).sort((a,b)=>a[0]-b[0])[0];if(c&&c[0]<44){P.x=c[1].x;P.y=c[1].y}}
+  if(S.step===3&&S.tool==='toner'){fx.tap();burst(P.x,P.y,8,'drop');for(const p of S.pores)if(Math.hypot(p.x-P.x,p.y-P.y)<66)p.red=Math.max(0,p.red-.4);S.wet.push([P.x,P.y]);if(S.wet.length>40)S.wet.shift()}
+}
+function release(){
+  P.down=false;audio();const m=S.mask;
+  if(S.step===4&&m.phase==='place'&&Math.hypot(m.x,m.y)<55){m.x=m.y=0;m.phase='rub';fx.slap();burst(195,310,18,'drop')}
+}
+function moved(x,y){const dx=x-P.x,dy=y-P.y;P.x=x;P.y=y;if(P.down)drag(dx,dy)}
+function drag(dx,dy){
+  const m=S.mask,d=Math.hypot(dx,dy);
+  if(S.step===5)S.cut=cl(P.x,86,304);
+  if(S.step!==4)return;
+  if(m.phase==='place'){m.x+=dx;m.y+=dy}
+  else if(m.phase==='rub'){for(const b of S.bub)if(b.q>0&&Math.hypot(b.x-P.x,b.y-P.y)<34){b.q-=d/95;b.x+=dx*.08;b.y+=dy*.08;b.hit=1;if(b.q<=0){b.q=0;fx.blip();burst(b.x,b.y,5,'drop')}}}
+  else if(m.phase==='peel'){m.peel=cl(m.peel-dy/270);if(m.peel>=1){m.phase='done';P.down=false;fx.suck();burst(195,240,16,'spark')}}
+}
+cv.addEventListener('pointerdown',e=>{try{cv.setPointerCapture(e.pointerId)}catch{}[P.x,P.y]=at(e);last=[P.x,P.y];P.seen=true;press()});
+cv.addEventListener('pointermove',e=>{P.seen=true;moved(...at(e))});
+cv.addEventListener('pointerup',release);cv.addEventListener('pointercancel',()=>{P.down=false});cv.addEventListener('contextmenu',e=>e.preventDefault());
+cv.addEventListener('keydown',e=>{if(/^Arrow| /.test(e.key)){e.preventDefault();P.seen=true;if(e.key===' '&&!e.repeat)press();keys[e.key]=1}});
+cv.addEventListener('keyup',e=>{delete keys[e.key];if(e.key===' ')release()});
+cv.addEventListener('blur',()=>{keys={};P.down=false});
+$('next').onclick=next;
+for(const k of['mild','spicy'])$(k).onclick=()=>{S=fresh(k);store.set('level',k);audio();fx.tick()};
+for(const k of['tissue','toner'])$(k).onclick=()=>{S.tool=k;audio();fx.tick()};
+for(const k of['sfx','bgm'])$(k).onclick=()=>{snd[k]=!snd[k];store.set(k,snd[k]?'1':'0');audio();if(snd.ac)(k==='sfx'?snd.fx:snd.mu).gain.setTargetAtTime(snd[k]?(k==='sfx'?1:.5):0,snd.ac.currentTime,.03)};
+document.addEventListener('visibilitychange',()=>{if(!snd.ac)return;P.down=false;document.hidden?snd.ac.suspend():snd.ac.resume().catch(()=>{})});
+
+/* ---------- 매 프레임 ---------- */
+function step(dt){
+  const kx=(keys.ArrowRight||0)-(keys.ArrowLeft||0),ky=(keys.ArrowDown||0)-(keys.ArrowUp||0);
+  if(kx||ky)moved(cl(P.x+kx*200*dt,0,390),cl(P.y+ky*200*dt,0,560));
+  const v=Math.hypot(P.x-last[0],P.y-last[1])/Math.max(dt,.004);last=[P.x,P.y];P.v+=(v-P.v)*Math.min(1,dt*12);
+  const on={},sp=cl(P.v/320);
+  if(P.down&&S.step===1){
+    on.steam=[.22];ZONES.forEach(([x,y],i)=>{const d=Math.hypot(x-P.x,y-P.y);if(d<85)S.warm[i]=cl(S.warm[i]+dt*.62*(1.25-d/85))});
+    if(!calm||Math.random()<.3)add({x:P.x+rnd(-12,12),y:P.y+rnd(0,16),vx:rnd(-26,26),vy:rnd(-75,-30),life:rnd(.8,1.6),r:rnd(20,40),kind:'steam'});
+  }
+  if(P.down&&S.step===2){
+    let hit=null,bd=34;for(const p of S.pores){const d=Math.hypot(p.x-P.x,p.y-P.y);if(!p.done&&d<bd){bd=d;hit=p}}
+    if(hit){
+      hit.out+=dt*(30+42*avg(S.warm))*(1+sp*1.1);hit.red=Math.min(.85,hit.red+dt*.24);on.squish=[.4,420+hit.out*4];
+      if(hit.out>=hit.len){hit.out=hit.len;hit.done=true;fx.pop();burst(hit.x,hit.y,6,'drop');try{navigator.vibrate?.(18)}catch{}}
+    }else for(const p of S.pores)if(Math.hypot(p.x-P.x,p.y-P.y)<30)p.red=Math.min(1,p.red+dt*.3);
+  }
+  if(P.down&&S.step===3){
+    if(S.tool==='tissue'){
+      on.wipe=[.32*sp,1100+sp*900];
+      for(const p of S.pores)if(p.out>0&&!p.wiped&&Math.hypot(p.x+Math.cos(p.a)*p.out*.3-P.x,p.y+Math.sin(p.a)*p.out*.3-P.y)<50){p.wiped=true;S.stain++;fx.wipe()}
+      if(!S.pores.some(p=>p.out>0&&!p.wiped)){S.tool='toner';P.down=false}
+    }else for(const p of S.pores)if(Math.hypot(p.x-P.x,p.y-P.y)<55)p.red=Math.max(0,p.red-dt*.5);
+  }
+  if(S.step===4&&P.down){
+    if(S.mask.phase==='rub'&&S.bub.some(b=>b.hit))on.squeak=[.05*sp,520+sp*520+Math.sin(performance.now()/28)*50];
+    if(S.mask.phase==='peel')on.peel=[.5*sp,1500+S.mask.peel*2200];
+  }
+  for(const b of S.bub)delete b.hit;
+  for(const n of['steam','squish','wipe','squeak','peel'])loop(n,on[n]?.[0]||0,on[n]?.[1]);
+}
+function draw(t,dt){
+  g.setTransform(1,0,0,1,0,0);const s=S.step;
+  const bob=calm?0:Math.sin(t*1.600)*2;
+  if(s===2||s===3){
+    g.drawImage(skinTex,0,0);g.setTransform(V.k*V.d,0,0,V.k*V.d,V.x*V.d,V.y*V.d);
+    if(s===3)for(const[x,y]of S.wet){g.fillStyle='rgba(255,255,255,.16)';g.beginPath();g.ellipse(x,y,38,32,.3,0,T);g.fill();g.strokeStyle='rgba(255,255,255,.5)';g.lineWidth=3;g.beginPath();g.arc(x,y,24,3.500,4.500);g.stroke()}
+    const pressing=P.down&&s===2;
+    if(pressing){glowSpot(P.x,P.y,86,'190,80,55',.32);g.strokeStyle='rgba(165,85,60,.35)';g.lineWidth=1.600;for(let i=0;i<9;i++){const a=i*T/9+.3,r=50+i%3*9;g.beginPath();g.arc(P.x,P.y,r,a,a+.42);g.stroke()}glowSpot(P.x-5,P.y-7,33,'255,232,212',.9)}
+    S.pores.forEach(pore);S.pores.forEach(worm);
+    if(s===2&&!P.down&&!S.pores.some(p=>p.done))hint(S.pores[0].x,S.pores[0].y,24,t);
+    if(P.seen||s===3){if(s===2)ring(P.x,P.y);else if(S.tool==='tissue')tissue(P.x,P.y);else pad(P.x,P.y,P.down)}
+  }else{
+    g.setTransform(V.k*V.d,0,0,V.k*V.d,V.x*V.d,V.y*V.d);room();
+    if(s===0){g.save();g.translate(23,132+bob);g.scale(.88,.88);face({...faceState(),look:Math.sin(t*.8)*4});g.restore()}
+    if(s===1){
+      const w=avg(S.warm);face({...faceState(),warm:w,shut:P.down,sad:false,look:cl((P.x-195)/25,-6,6)});
+      ZONES.forEach(([x,y],i)=>{if(S.warm[i]<.95&&!P.down)hint(x,y,16,t+i)});
+      g.fillStyle='rgba(255,255,255,.8)';DOTS.slice(8,24).forEach(([x,y],i)=>{if(i/16<w){g.beginPath();g.ellipse(x+7,y-6,2.500,3.600,0,0,T);g.fill()}});
+      if(P.seen)steamer(P.x,P.y);
+    }
+    if(s===4){
+      const m=S.mask;face({...nowFace(),shut:m.phase!=='done',glow:m.phase==='done'?1:0});
+      if(m.phase==='place'){hint(195,310,128,t);g.save();g.translate(m.x,m.y+bob);g.translate(195,310);g.rotate(m.x*.002);g.translate(-195,-310);g.fillStyle='rgba(125,24,57,.16)';g.save();g.translate(8,12);g.fill(SHEET,'evenodd');g.restore();sheet();g.restore()}
+      if(m.phase==='rub'){sheet();for(const b of S.bub)if(b.q>0){const r=b.r*(.45+.55*b.q);g.fillStyle='rgba(120,170,180,.45)';g.beginPath();g.ellipse(b.x+2,b.y+3,r+1.500,r,0,0,T);g.fill();const q=g.createRadialGradient(b.x-r*.4,b.y-r*.4,1,b.x,b.y,r);q.addColorStop(0,'#fff');q.addColorStop(1,'#c4e6eb');g.fillStyle=q;g.beginPath();g.arc(b.x,b.y,r,0,T);g.fill()}}
+      if(m.phase==='peel'){
+        const y=430-m.peel*242;g.save();g.beginPath();g.rect(60,150,270,y-150);g.clip();sheet();
+        g.translate(0,2*y);g.scale(1,-1);sheet(true);g.restore();
+        path(`M${195-Math.sqrt(Math.max(0,1-((y-300)/132)**2))*98} ${y}H${195+Math.sqrt(Math.max(0,1-((y-300)/132)**2))*98}`,'','#fff',7);
+        if(!P.down&&m.peel<.1){const d=calm?0:(t*50)%46;path(`M195 ${470-d}v-34m-13 13l13-13l13 13`,'','#7d1839',7)}
+      }
+    }
+    if(s===5){
+      const r=S.res,x=S.cut;
+      g.save();g.beginPath();g.rect(x,-400,2000,1600);g.clip();face({...faceState(),dots:1-r.clean,red:1-r.calm,glow:r.stick,sad:false});g.restore();
+      g.save();g.beginPath();g.rect(-1000,-400,1000+x,1600);g.clip();face(faceState());g.restore();
+      g.fillStyle='#fff';g.fillRect(x-2.500,-400,5,1600);g.beginPath();g.arc(x,470,23,0,T);g.fill();path(`M${x-6} 462l-8 8 8 8M${x+6} 462l8 8-8 8`,'','#7d1839',4);
+      g.font='22px Jua, sans-serif';g.textAlign='center';
+      for(const[tx,s2]of[[46,'관리 전'],[344,'관리 후']]){g.fillStyle='#7d1839';g.beginPath();g.roundRect(tx-42,20,84,36,18);g.fill();g.fillStyle='#fff';g.fillText(s2,tx,46)}
+      if(r.stars===3&&!calm&&Math.random()<.06)add({x:rnd(40,350),y:rnd(90,450),vy:-20,life:1,r:rnd(5,11),kind:'spark'});
+    }
+  }
+  drawParts(dt);
+}
+/* 도구 */
+function ring(x,y){
+  const off=P.down?2:7;g.save();g.translate(x,y);
+  g.strokeStyle='rgba(95,40,30,.28)';g.lineWidth=11;g.lineCap='round';g.beginPath();g.arc(off,off+3,33,0,T);g.moveTo(26+off,24+off);g.lineTo(690+off,650+off);g.stroke();
+  for(const[c,w,d]of[['#8d959c',12,0],['#e3e8eb',9,0],['#ffffff',3,-2]]){g.strokeStyle=c;g.lineWidth=w;g.beginPath();g.arc(0,0,33+d,0,T);g.stroke();g.beginPath();g.moveTo(25,23);g.lineTo(690,650+d);g.stroke()}
+  g.restore();
+}
+function tissue(x,y){
+  g.save();g.translate(x,y);g.rotate(calm?0:Math.sin(x*.03)*.12);
+  path('M-40-30C-22-46 4-34 20-42C44-40 48-14 42 6C50 28 30 42 8 38C-12 48-38 40-42 18C-52 2-50-16-40-30Z','rgba(110,50,35,.2)');
+  g.translate(-3,-6);path('M-40-30C-22-46 4-34 20-42C44-40 48-14 42 6C50 28 30 42 8 38C-12 48-38 40-42 18C-52 2-50-16-40-30Z','#ffffff');
+  path('M42 6C50 28 30 42 8 38C-12 48-38 40-42 18C-10 28 24 26 42 6Z','#e4e2ea');path('M-28-20C-10-10-8 4-20 20M8-32C2-12 14 0 30 2M-4 8C4 14 8 24 4 32','','#d3d0dc',2.500);
+  g.fillStyle=S.level==='mild'?'#f3cdb8':'#d9bf7c';for(let i=0;i<Math.min(S.stain,14);i++){g.beginPath();g.ellipse(Math.cos(i*2.400)*(6+i*1.500),Math.sin(i*2.400)*(5+i*1.400),5,3,i,0,T);g.fill()}
+  g.restore();
+}
+function pad(x,y,d){const k=d?.93:1;g.fillStyle='rgba(110,50,35,.22)';g.beginPath();g.arc(x+4,y+(d?4:11),37*k,0,T);g.fill();g.fillStyle='#d5e9ec';g.beginPath();g.arc(x,y+3,37*k,0,T);g.fill();g.fillStyle='#fff';g.beginPath();g.arc(x,y-2,37*k,0,T);g.fill();g.fillStyle='#c6f0f5';g.beginPath();g.arc(x,y-2,24*k,0,T);g.fill();g.strokeStyle='#e2eef0';g.lineWidth=2.500;g.setLineDash([4,5]);g.beginPath();g.arc(x,y-2,31*k,0,T);g.stroke();g.setLineDash([])}
+function steamer(x,y){g.save();g.translate(x,y+38);path('M-15 0H15L22 34H-22Z','#fff7f3');path('M4 0H15L22 34H8Z','#e6cbca');path('M-30 34H30Q38 34 38 44V190H-38V44Q-38 34-30 34Z','#7d1839');path('M16 34H30Q38 34 38 44V190H22V44Q22 36 16 34Z','#560d25');g.fillStyle=P.down?'#8fe0ea':'#f5b3b4';g.beginPath();g.arc(-6,68,11,0,T);g.fill();g.restore()}
+
+let prev=0;
+function frame(ms){const t=ms/1000,dt=cl(t-prev,.001,.05);prev=t;step(dt);ui();if(skinTex)draw(t,dt);requestAnimationFrame(frame)}
+function start(d){
+  const lv=store.get('level','mild');S=d&&d.pores&&d.mask?d:fresh(lv==='spicy'?'spicy':'mild');if(S.step===5&&S.res)score();
+  resize();requestAnimationFrame(frame);
+}
+const hot=window.claude?.hot;hot?.snapshot?.(()=>S);
+window.skincare={get S(){return S},V,snd}; // 점검용
+if(hot?.ready)hot.ready(start);else start(hot?.data??{});
+}
+</script>
+</body>
+</html>
